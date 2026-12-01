@@ -104,6 +104,9 @@ pub struct Component {
     pub relations: Vec<Relation>,
     /// `<custom>` values (also our `fs:` ones), several per key allowed.
     pub custom: Custom,
+    /// What the reader had to skip or could not read in this component (a `<value>` without `key`, a number that is not a number);
+    /// the component itself is still returned.
+    pub warnings: Vec<String>,
 }
 
 impl Component {
@@ -125,6 +128,7 @@ impl Component {
             extends: Vec::new(),
             relations: Vec::new(),
             custom: Custom::new(),
+            warnings: Vec::new(),
         }
     }
 }

@@ -106,18 +106,23 @@ fn inner_xml(n: Node) -> String {
     }
 }
 
-/// A number in an attribute; absent is `None`, present but not a number is an error (never silently dropped).
-pub(crate) fn number<T: FromStr>(n: Node, attr: &str) -> Result<Option<T>, String> {
-    n.attribute(attr)
-        .map(|v| {
-            v.trim().parse().map_err(|_| {
-                format!(
-                    "<{}> attribute `{attr}` is not a number: `{v}`",
-                    n.tag_name().name()
-                )
-            })
-        })
-        .transpose()
+/// A number in an attribute; absent is `None`. Present but not a number: `None`, the text goes to `other` (kept as written) and a warning is made.
+pub(crate) fn number<T: FromStr>(
+    n: Node,
+    attr: &str,
+    other: &mut Vec<(String, String)>,
+    warnings: &mut Vec<String>,
+) -> Option<T> {
+    let raw = n.attribute(attr)?;
+    if let Ok(v) = raw.trim().parse() {
+        return Some(v);
+    }
+    other.push((attr.to_owned(), raw.to_owned()));
+    warnings.push(format!(
+        "<{}> attribute `{attr}` is not a number: `{raw}`",
+        n.tag_name().name()
+    ));
+    None
 }
 
 /// The attributes of `n` that are not in `known`, as written.
@@ -146,9 +151,9 @@ fn component(c: Node) -> Result<Component, String> {
             )
         })
         .collect();
-    out.icons = parts::icons(c)?;
-    out.screenshots = parts::screenshots(c)?;
-    out.releases = parts::releases(c)?;
+    out.icons = parts::icons(c, &mut out.warnings);
+    out.screenshots = parts::screenshots(c, &mut out.warnings);
+    out.releases = parts::releases(c, &mut out.warnings);
     out.media_types = kids(c, "provides")
         .flat_map(|p| kids(p, "mediatype"))
         .filter_map(|n| n.text())
@@ -159,23 +164,26 @@ fn component(c: Node) -> Result<Component, String> {
         .map(|t| t.trim().to_owned())
         .collect();
     out.relations = relations(c);
-    out.custom = custom(c)?;
+    out.custom = custom(c, &mut out.warnings);
     Ok(out)
 }
 
-/// `<custom><value key="...">`: every pair in file order, a key may repeat.
-fn custom(c: Node) -> Result<Custom, String> {
+/// `<custom><value key="...">`: every pair in file order, a key may repeat. A `<value>` without `key` is skipped and named in `warnings`.
+fn custom(c: Node, warnings: &mut Vec<String>) -> Custom {
     let mut out = Custom::new();
     for v in kids(c, "custom").flat_map(|cu| kids(cu, "value")) {
-        let key = v
-            .attribute("key")
-            .ok_or("a <value> in <custom> has no key")?;
-        out.values.push((
-            key.to_owned(),
-            v.text().unwrap_or_default().trim().to_owned(),
-        ));
+        match v.attribute("key") {
+            Some(key) => out.values.push((
+                key.to_owned(),
+                v.text().unwrap_or_default().trim().to_owned(),
+            )),
+            None => warnings.push(format!(
+                "a <value> in <custom> has no key (skipped): `{}`",
+                v.text().unwrap_or_default().trim()
+            )),
+        }
     }
-    Ok(out)
+    out
 }
 
 fn relations(c: Node) -> Vec<Relation> {

@@ -6,8 +6,8 @@ use crate::Translated;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Release {
-    /// `version`.
-    pub version: String,
+    /// `version`; `None` when the release has none (the release is still returned, the caller decides).
+    pub version: Option<String>,
     /// `type` (`stable`, `development`, ...) as written; `None` when absent.
     pub kind: Option<String>,
     /// `date` or `timestamp` exactly as written (not parsed here: ISO with time is allowed by the specification).
@@ -19,11 +19,11 @@ pub struct Release {
 }
 
 impl Release {
-    /// A release of this version and nothing else.
+    /// A release of this version (`None` = written without one) and nothing else.
     #[must_use]
-    pub fn new(version: impl Into<String>) -> Self {
+    pub fn new(version: Option<String>) -> Self {
         Self {
-            version: version.into(),
+            version,
             kind: None,
             date: None,
             description: Translated::new(),
@@ -98,23 +98,27 @@ impl Checksum {
     }
 }
 
-/// `<size type="download">12345</size>` (`download` or `installed`), in bytes.
+/// `<size type="download">12345</size>` (`download` or `installed`), in bytes. A text that is not a number is kept in `text`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Size {
     /// The `type` as written.
     pub kind: String,
-    /// Bytes.
-    pub bytes: u64,
+    /// Bytes; `None` when the text is not a whole number.
+    pub bytes: Option<u64>,
+    /// The text as written (trimmed).
+    pub text: String,
 }
 
 impl Size {
-    /// A size of this type.
+    /// A size of this type from its text; `bytes` is `None` when the text is not a whole number.
     #[must_use]
-    pub fn new(kind: impl Into<String>, bytes: u64) -> Self {
+    pub fn from_text(kind: impl Into<String>, text: &str) -> Self {
+        let text = text.trim();
         Self {
             kind: kind.into(),
-            bytes,
+            bytes: text.parse().ok(),
+            text: text.to_owned(),
         }
     }
 }

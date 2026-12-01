@@ -1,16 +1,16 @@
 //! Pattern: Adapter – the parts of a component that carry files and pictures (releases, artifacts, icons, screenshots).
+//! Nothing here fails a component: what cannot be read is left empty, kept as text where the type allows, and named in `warnings`.
 
 use roxmltree::Node;
 
 use crate::reader::{kids, number, others, translated};
 use crate::{Artifact, Checksum, Icon, Image, Release, Screenshot, Size};
 
-pub(crate) fn releases(c: Node) -> Result<Vec<Release>, String> {
+pub(crate) fn releases(c: Node, warnings: &mut Vec<String>) -> Vec<Release> {
     kids(c, "releases")
         .flat_map(|rs| kids(rs, "release"))
         .map(|r| {
-            let version = r.attribute("version").ok_or("a <release> has no version")?;
-            let mut out = Release::new(version);
+            let mut out = Release::new(r.attribute("version").map(str::to_owned));
             out.kind = r.attribute("type").map(str::to_owned);
             out.date = r
                 .attribute("date")
@@ -19,14 +19,14 @@ pub(crate) fn releases(c: Node) -> Result<Vec<Release>, String> {
             out.description = translated(r, "description", true);
             out.artifacts = kids(r, "artifacts")
                 .flat_map(|a| kids(a, "artifact"))
-                .map(artifact)
-                .collect::<Result<_, _>>()?;
-            Ok(out)
+                .map(|a| artifact(a, warnings))
+                .collect();
+            out
         })
         .collect()
 }
 
-fn artifact(a: Node) -> Result<Artifact, String> {
+fn artifact(a: Node, warnings: &mut Vec<String>) -> Artifact {
     let mut out = Artifact::new();
     out.kind = a.attribute("type").map(str::to_owned);
     out.platform = a.attribute("platform").map(str::to_owned);
@@ -46,33 +46,35 @@ fn artifact(a: Node) -> Result<Artifact, String> {
         })
         .collect();
     for n in kids(a, "size") {
-        let text = n.text().unwrap_or_default().trim();
-        let bytes = text
-            .parse()
-            .map_err(|_| format!("<size> is not a number: `{text}`"))?;
-        out.sizes
-            .push(Size::new(n.attribute("type").unwrap_or_default(), bytes));
+        let size = Size::from_text(
+            n.attribute("type").unwrap_or_default(),
+            n.text().unwrap_or_default(),
+        );
+        if size.bytes.is_none() {
+            warnings.push(format!("<size> is not a number: `{}`", size.text));
+        }
+        out.sizes.push(size);
     }
-    Ok(out)
+    out
 }
 
-pub(crate) fn icons(c: Node) -> Result<Vec<Icon>, String> {
+pub(crate) fn icons(c: Node, warnings: &mut Vec<String>) -> Vec<Icon> {
     kids(c, "icon")
         .map(|n| {
             let mut i = Icon::new(
                 n.attribute("type").unwrap_or_default(),
                 n.text().unwrap_or_default().trim(),
             );
-            i.width = number(n, "width")?;
-            i.height = number(n, "height")?;
-            i.fs_sha256 = n.attribute("fs-sha256").map(str::to_owned);
             i.other_attributes = others(n, &["type", "width", "height", "fs-sha256"]);
-            Ok(i)
+            i.width = number(n, "width", &mut i.other_attributes, warnings);
+            i.height = number(n, "height", &mut i.other_attributes, warnings);
+            i.fs_sha256 = n.attribute("fs-sha256").map(str::to_owned);
+            i
         })
         .collect()
 }
 
-pub(crate) fn screenshots(c: Node) -> Result<Vec<Screenshot>, String> {
+pub(crate) fn screenshots(c: Node, warnings: &mut Vec<String>) -> Vec<Screenshot> {
     kids(c, "screenshots")
         .flat_map(|ss| kids(ss, "screenshot"))
         .map(|s| {
@@ -82,11 +84,6 @@ pub(crate) fn screenshots(c: Node) -> Result<Vec<Screenshot>, String> {
             for n in kids(s, "image") {
                 let mut i = Image::new(n.text().unwrap_or_default().trim());
                 i.kind = n.attribute("type").map(str::to_owned);
-                i.width = number(n, "width")?;
-                i.height = number(n, "height")?;
-                i.fs_sha256 = n.attribute("fs-sha256").map(str::to_owned);
-                i.fs_license = n.attribute("fs-license").map(str::to_owned);
-                i.fs_source = n.attribute("fs-source").map(str::to_owned);
                 i.other_attributes = others(
                     n,
                     &[
@@ -98,9 +95,14 @@ pub(crate) fn screenshots(c: Node) -> Result<Vec<Screenshot>, String> {
                         "fs-source",
                     ],
                 );
+                i.width = number(n, "width", &mut i.other_attributes, warnings);
+                i.height = number(n, "height", &mut i.other_attributes, warnings);
+                i.fs_sha256 = n.attribute("fs-sha256").map(str::to_owned);
+                i.fs_license = n.attribute("fs-license").map(str::to_owned);
+                i.fs_source = n.attribute("fs-source").map(str::to_owned);
                 out.images.push(i);
             }
-            Ok(out)
+            out
         })
         .collect()
 }

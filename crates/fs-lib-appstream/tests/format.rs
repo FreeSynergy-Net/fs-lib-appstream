@@ -34,22 +34,81 @@ fn serial_and_expiry_are_read_when_present_and_kept_when_unreadable() {
 }
 
 #[test]
-fn a_broken_component_is_listed_and_the_others_are_still_returned() {
+fn a_component_without_id_is_listed_and_the_others_are_still_returned() {
     let c = coll(
         r#"<components><component><id>a</id></component>
 <component><name>no id</name></component>
-<component><id>c</id><releases><release version="1"><artifacts><artifact><size type="download">big</size></artifact></artifacts></release></releases></component>
 <component type="service"><id>d</id></component></components>"#,
     );
     let ids: Vec<_> = c.components.iter().map(|x| x.id.as_str()).collect();
     assert_eq!(ids, ["a", "d"]);
-    assert_eq!(c.errors.len(), 2);
+    assert_eq!(c.errors.len(), 1);
     assert_eq!((c.errors[0].index, c.errors[0].id.as_deref()), (1, None));
-    assert_eq!(
-        (c.errors[1].index, c.errors[1].id.as_deref()),
-        (2, Some("c"))
+}
+
+#[test]
+fn a_release_without_version_does_not_hide_the_good_release() {
+    let c = coll(
+        r#"<components><component><id>a</id><releases>
+<release date="2020-01-01"><artifacts><artifact><location>old</location></artifact></artifacts></release>
+<release version="1.0.0"><artifacts><artifact><location>new</location></artifact></artifacts></release></releases></component></components>"#,
     );
-    assert!(c.errors[1].message.contains("not a number"));
+    assert_eq!(c.errors, []);
+    let r = &c.components[0].releases;
+    assert_eq!(
+        (r.len(), r[0].version.as_deref(), r[1].version.as_deref()),
+        (2, None, Some("1.0.0"))
+    );
+    assert_eq!(r[0].artifacts[0].locations, ["old"]);
+}
+
+#[test]
+fn an_unreadable_size_keeps_its_text_and_the_component() {
+    let c = coll(
+        r#"<components><component><id>a</id><releases><release version="1"><artifacts><artifact><location>l</location><size type="download">big</size><size type="installed"> 7 </size></artifact></artifacts></release></releases></component></components>"#,
+    );
+    assert_eq!(c.errors, []);
+    let x = &c.components[0];
+    let sizes = &x.releases[0].artifacts[0].sizes;
+    assert_eq!((sizes[0].bytes, sizes[0].text.as_str()), (None, "big"));
+    assert_eq!((sizes[1].bytes, sizes[1].text.as_str()), (Some(7), "7"));
+    assert_eq!(x.warnings.len(), 1);
+}
+
+#[test]
+fn an_unreadable_width_keeps_the_attribute_text_and_the_component() {
+    let c = coll(
+        r#"<components><component><id>a</id><icon type="remote" width="64px" height="64">u</icon>
+<screenshots><screenshot><image width="-1">i</image></screenshot></screenshots></component></components>"#,
+    );
+    assert_eq!(c.errors, []);
+    let x = &c.components[0];
+    assert_eq!((x.icons[0].width, x.icons[0].height), (None, Some(64)));
+    assert_eq!(
+        x.icons[0].other_attributes,
+        [("width".into(), "64px".into())]
+    );
+    let i = &x.screenshots[0].images[0];
+    assert_eq!(
+        (i.width, i.other_attributes.clone()),
+        (None, vec![("width".into(), "-1".into())])
+    );
+    assert_eq!(x.warnings.len(), 2);
+}
+
+#[test]
+fn a_custom_value_without_key_is_skipped_and_named() {
+    let c = coll(
+        r#"<components><component><id>a</id><custom><value>orphan</value><value key="fs:kind">program</value></custom></component></components>"#,
+    );
+    assert_eq!(c.errors, []);
+    let x = &c.components[0];
+    assert_eq!(
+        x.custom.values,
+        [("fs:kind".to_owned(), "program".to_owned())]
+    );
+    assert_eq!(x.warnings.len(), 1);
+    assert!(x.warnings[0].contains("orphan"));
 }
 
 #[test]
@@ -93,7 +152,7 @@ fn custom_keeps_repeated_keys_and_every_artifact_attribute() {
     assert_eq!(a.checksums.len(), 2);
     assert_eq!(
         (a.sizes[0].bytes, a.sizes[1].kind.as_str(), a.sizes[1].bytes),
-        (1000, "installed", 4096)
+        (Some(1000), "installed", Some(4096))
     );
     assert_eq!(r.artifacts[1].kind.as_deref(), Some("source"));
 }

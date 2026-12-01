@@ -55,9 +55,9 @@ fn custom_artifact_and_text_details_are_exact() {
         })
         .unwrap();
     assert!(rpm.fs_signature.as_deref().unwrap().ends_with(".rpm.asc"));
-    assert_eq!(rpm.sizes[0].bytes, 12_383_585);
+    assert_eq!(rpm.sizes[0].bytes, Some(12_383_585));
     assert_eq!(rpm.checksums[0].kind, "sha256");
-    assert_eq!(p.releases[0].version, "0.0.22");
+    assert_eq!(p.releases[0].version.as_deref(), Some("0.0.22"));
     assert_eq!(p.releases[0].date.as_deref(), Some("2026-11-17"));
     assert_eq!(p.urls[0].kind, "homepage");
     assert_eq!(p.name.exact(None), Some("FreeSynergy.Packages"));
