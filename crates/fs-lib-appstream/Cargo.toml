@@ -1,0 +1,12 @@
+[package]
+name = "fs-lib-appstream"
+description = "FreeSynergy: typed, lossless view of AppStream XML (collection and single metainfo) behind the port `Metainfo`"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = ["freesynergy"]
+keywords = ["appstream", "metainfo", "catalog", "xml"]
+categories = ["parser-implementations"]
