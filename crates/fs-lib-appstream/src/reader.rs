@@ -1,0 +1,206 @@
+//! Pattern: Adapter – the `roxmltree` reader behind the port [`Metainfo`]: one collection or one component of `AppStream` XML
+//! into the typed view. Moved from `fs-packages-catalog` (format level only; the mapping to package offers stays there).
+//! Exchanging this reader for the crate `appstream` later is only an exchange of this adapter.
+
+use std::str::FromStr;
+
+use roxmltree::{Document, Node};
+
+use crate::{
+    Collection, Compare, Component, ComponentError, ComponentKind, Custom, Metainfo, ReadError,
+    Relation, RelationItem, RelationKind, Translated, Url, reader_release as parts, text::squeeze,
+};
+
+pub(crate) const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+
+/// Reads `AppStream` XML with `roxmltree`. Keeps no state.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RoxmltreeMetainfo;
+
+impl Metainfo for RoxmltreeMetainfo {
+    fn read_collection(&self, xml: &str) -> Result<Collection, ReadError> {
+        let doc = Document::parse(xml).map_err(|e| ReadError::new(e.to_string()))?;
+        let root = doc.root_element();
+        if root.tag_name().name() != "components" {
+            return Err(ReadError::new("root element is not <components>"));
+        }
+        let mut out = Collection::new();
+        for a in root.attributes() {
+            let (name, value) = (a.name(), a.value());
+            match name {
+                "version" => out.version = Some(value.to_owned()),
+                "origin" => out.origin = Some(value.to_owned()),
+                // A number that cannot be read is kept as written, never turned into "absent".
+                "fs-serial" if value.parse::<u64>().is_ok() => out.fs_serial = value.parse().ok(),
+                "fs-expires" if value.parse::<u64>().is_ok() => out.fs_expires = value.parse().ok(),
+                _ => out
+                    .other_attributes
+                    .push((name.to_owned(), value.to_owned())),
+            }
+        }
+        for (index, c) in root
+            .children()
+            .filter(|n| n.has_tag_name("component"))
+            .enumerate()
+        {
+            match component(c) {
+                Ok(done) => out.components.push(done),
+                Err(why) => out.errors.push(ComponentError::new(index, id_of(c), why)),
+            }
+        }
+        Ok(out)
+    }
+
+    fn read_component(&self, xml: &str) -> Result<Component, ReadError> {
+        let doc = Document::parse(xml).map_err(|e| ReadError::new(e.to_string()))?;
+        let root = doc.root_element();
+        if root.tag_name().name() != "component" {
+            return Err(ReadError::new("root element is not <component>"));
+        }
+        component(root).map_err(ReadError::new)
+    }
+}
+
+/// `<id>` of a component, trimmed; `None` when missing or empty.
+fn id_of(c: Node) -> Option<String> {
+    c.children()
+        .find(|n| n.has_tag_name("id"))
+        .and_then(|n| n.text())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+}
+
+/// The children of `parent` called `tag`.
+pub(crate) fn kids<'a>(parent: Node<'a, 'a>, tag: &'a str) -> impl Iterator<Item = Node<'a, 'a>> {
+    parent.children().filter(move |n| n.has_tag_name(tag))
+}
+
+/// The trimmed text of the first child `tag`.
+fn child_text(parent: Node, tag: &str) -> Option<String> {
+    kids(parent, tag)
+        .next()
+        .and_then(|n| n.text())
+        .map(|t| t.trim().to_owned())
+}
+
+/// Texts of every child `tag` with their `xml:lang`; `markup` keeps the inner XML (for `<description>`), else tags are dropped.
+pub(crate) fn translated(parent: Node, tag: &str, markup: bool) -> Translated {
+    let mut out = Translated::new();
+    for n in kids(parent, tag) {
+        let lang = n.attribute((XML_NS, "lang")).map(str::to_owned);
+        let text = if markup { inner_xml(n) } else { squeeze(n) };
+        out.texts.push((lang, text));
+    }
+    out
+}
+
+/// The XML between the start and the end tag of `n`, as written.
+fn inner_xml(n: Node) -> String {
+    match (n.first_child(), n.last_child()) {
+        (Some(first), Some(last)) => n.document().input_text()
+            [first.range().start..last.range().end]
+            .trim()
+            .to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// A number in an attribute; absent is `None`, present but not a number is an error (never silently dropped).
+pub(crate) fn number<T: FromStr>(n: Node, attr: &str) -> Result<Option<T>, String> {
+    n.attribute(attr)
+        .map(|v| {
+            v.trim().parse().map_err(|_| {
+                format!(
+                    "<{}> attribute `{attr}` is not a number: `{v}`",
+                    n.tag_name().name()
+                )
+            })
+        })
+        .transpose()
+}
+
+/// The attributes of `n` that are not in `known`, as written.
+pub(crate) fn others(n: Node, known: &[&str]) -> Vec<(String, String)> {
+    n.attributes()
+        .filter(|a| !known.contains(&a.name()))
+        .map(|a| (a.name().to_owned(), a.value().to_owned()))
+        .collect()
+}
+
+fn component(c: Node) -> Result<Component, String> {
+    let id = id_of(c).ok_or("component has no <id>")?;
+    let kind = c
+        .attribute("type")
+        .map_or(ComponentKind::Generic, ComponentKind::from_text);
+    let mut out = Component::new(id, kind);
+    out.name = translated(c, "name", false);
+    out.summary = translated(c, "summary", false);
+    out.description = translated(c, "description", true);
+    out.project_license = child_text(c, "project_license");
+    out.urls = kids(c, "url")
+        .map(|n| {
+            Url::new(
+                n.attribute("type").unwrap_or_default(),
+                n.text().unwrap_or_default().trim(),
+            )
+        })
+        .collect();
+    out.icons = parts::icons(c)?;
+    out.screenshots = parts::screenshots(c)?;
+    out.releases = parts::releases(c)?;
+    out.media_types = kids(c, "provides")
+        .flat_map(|p| kids(p, "mediatype"))
+        .filter_map(|n| n.text())
+        .map(|t| t.trim().to_owned())
+        .collect();
+    out.extends = kids(c, "extends")
+        .filter_map(|n| n.text())
+        .map(|t| t.trim().to_owned())
+        .collect();
+    out.relations = relations(c);
+    out.custom = custom(c)?;
+    Ok(out)
+}
+
+/// `<custom><value key="...">`: every pair in file order, a key may repeat.
+fn custom(c: Node) -> Result<Custom, String> {
+    let mut out = Custom::new();
+    for v in kids(c, "custom").flat_map(|cu| kids(cu, "value")) {
+        let key = v
+            .attribute("key")
+            .ok_or("a <value> in <custom> has no key")?;
+        out.values.push((
+            key.to_owned(),
+            v.text().unwrap_or_default().trim().to_owned(),
+        ));
+    }
+    Ok(out)
+}
+
+fn relations(c: Node) -> Vec<Relation> {
+    [
+        ("requires", RelationKind::Requires),
+        ("recommends", RelationKind::Recommends),
+        ("supports", RelationKind::Supports),
+    ]
+    .into_iter()
+    .flat_map(|(tag, kind)| {
+        kids(c, tag).map(move |block| {
+            let mut r = Relation::new(kind.clone());
+            r.items = block
+                .children()
+                .filter(Node::is_element)
+                .map(|n| {
+                    let mut item =
+                        RelationItem::new(n.tag_name().name(), n.text().unwrap_or_default().trim());
+                    item.version = n.attribute("version").map(str::to_owned);
+                    item.compare = n.attribute("compare").map(Compare::from_text);
+                    item
+                })
+                .collect();
+            r
+        })
+    })
+    .collect()
+}

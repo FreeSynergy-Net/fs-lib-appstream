@@ -10,3 +10,6 @@ rust-version.workspace = true
 publish = ["freesynergy"]
 keywords = ["appstream", "metainfo", "catalog", "xml"]
 categories = ["parser-implementations"]
+
+[dependencies]
+roxmltree = "0.21"

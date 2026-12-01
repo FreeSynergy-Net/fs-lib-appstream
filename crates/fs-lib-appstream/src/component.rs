@@ -55,6 +55,23 @@ pub enum ComponentKind {
     Other(String),
 }
 
+impl ComponentKind {
+    /// The kind written as `type="..."`; an unknown word becomes `Other`.
+    #[must_use]
+    pub fn from_text(written: &str) -> Self {
+        match written {
+            "generic" => Self::Generic,
+            "desktop-application" => Self::DesktopApplication,
+            "console-application" => Self::ConsoleApplication,
+            "web-application" => Self::WebApplication,
+            "addon" => Self::Addon,
+            "service" => Self::Service,
+            "runtime" => Self::Runtime,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
 /// A component (`<component>`): one program, module, addon or service.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -198,6 +215,8 @@ pub struct Image {
     pub width: Option<u32>,
     /// `height`.
     pub height: Option<u32>,
+    /// `fs-sha256`: the hash of the picture file.
+    pub fs_sha256: Option<String>,
     /// `fs-license`: the licence of the picture.
     pub fs_license: Option<String>,
     /// `fs-source`: where the picture comes from.
@@ -215,6 +234,7 @@ impl Image {
             value: value.into(),
             width: None,
             height: None,
+            fs_sha256: None,
             fs_license: None,
             fs_source: None,
             other_attributes: Vec::new(),

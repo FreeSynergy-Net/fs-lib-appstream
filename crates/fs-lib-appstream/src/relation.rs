@@ -32,6 +32,22 @@ pub enum Compare {
     Other(String),
 }
 
+impl Compare {
+    /// The comparison written as `compare="..."`; an unknown word becomes `Other`.
+    #[must_use]
+    pub fn from_text(written: &str) -> Self {
+        match written {
+            "eq" => Self::Eq,
+            "ne" => Self::Ne,
+            "lt" => Self::Lt,
+            "gt" => Self::Gt,
+            "le" => Self::Le,
+            "ge" => Self::Ge,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
 /// One entry of a relation block, for example `<id version="1.2" compare="ge">org.example.App</id>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]

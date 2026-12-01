@@ -5,6 +5,8 @@ use crate::{Collection, Component, ReadError};
 /// Pattern: Adapter (port) – the one way to read `AppStream` XML; the first adapter is a `roxmltree` reader, a later one may
 /// stand on the crate `appstream` once a released version can do what our files need. Consumers hold only this trait.
 ///
+/// Exchanging the reader for the crate `appstream` later is only an exchange of the adapter; consumers keep this trait.
+///
 /// A reader keeps no state. It never drops something silently: an unknown value stays text in the view, a component that
 /// cannot be read becomes an entry of `Collection::errors`, the rest of the file is still returned.
 pub trait Metainfo {

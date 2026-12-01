@@ -1,5 +1,29 @@
 //! Pattern: Value Object – texts in several languages and the multi-valued `<custom>` map.
 
+use roxmltree::{Document, Node};
+
+/// All text below `n`, tags dropped, white space squeezed to single blanks.
+pub(crate) fn squeeze(n: Node) -> String {
+    n.descendants()
+        .filter(Node::is_text)
+        .filter_map(|t| t.text())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The plain text of a markup string such as a `<description>` kept by [`Translated`] (`<p>One</p><p>Two</p>` gives `One Two`):
+/// tags dropped, white space squeezed. A text that is not well formed is only squeezed, never refused.
+#[must_use]
+pub fn flat_text(markup: &str) -> String {
+    match Document::parse(&format!("<d>{markup}</d>")) {
+        Ok(doc) => squeeze(doc.root_element()),
+        Err(_) => markup.split_whitespace().collect::<Vec<_>>().join(" "),
+    }
+}
+
 /// A text that may come in several languages (`xml:lang`); the language `None` is the text without a language (`C`).
 /// The order of the file is kept.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
