@@ -7,23 +7,28 @@ use crate::reader::{kids, number, others, translated};
 use crate::{Artifact, Checksum, Icon, Image, Release, Screenshot, Size};
 
 pub(crate) fn releases(c: Node, warnings: &mut Vec<String>) -> Vec<Release> {
-    kids(c, "releases")
+    let mut all = Vec::new();
+    for (index, r) in kids(c, "releases")
         .flat_map(|rs| kids(rs, "release"))
-        .map(|r| {
-            let mut out = Release::new(r.attribute("version").map(str::to_owned));
-            out.kind = r.attribute("type").map(str::to_owned);
-            out.date = r
-                .attribute("date")
-                .or_else(|| r.attribute("timestamp"))
-                .map(str::to_owned);
-            out.description = translated(r, "description", true);
-            out.artifacts = kids(r, "artifacts")
-                .flat_map(|a| kids(a, "artifact"))
-                .map(|a| artifact(a, warnings))
-                .collect();
-            out
-        })
-        .collect()
+        .enumerate()
+    {
+        let mut out = Release::new(r.attribute("version").map(str::to_owned));
+        if out.version.is_none() {
+            warnings.push(format!("release number {index} has no version"));
+        }
+        out.kind = r.attribute("type").map(str::to_owned);
+        out.date = r
+            .attribute("date")
+            .or_else(|| r.attribute("timestamp"))
+            .map(str::to_owned);
+        out.description = translated(r, "description", true);
+        out.artifacts = kids(r, "artifacts")
+            .flat_map(|a| kids(a, "artifact"))
+            .map(|a| artifact(a, warnings))
+            .collect();
+        all.push(out);
+    }
+    all
 }
 
 fn artifact(a: Node, warnings: &mut Vec<String>) -> Artifact {

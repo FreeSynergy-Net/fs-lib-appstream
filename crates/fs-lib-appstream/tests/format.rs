@@ -60,6 +60,10 @@ fn a_release_without_version_does_not_hide_the_good_release() {
         (2, None, Some("1.0.0"))
     );
     assert_eq!(r[0].artifacts[0].locations, ["old"]);
+    assert_eq!(
+        c.components[0].warnings,
+        ["release number 0 has no version"]
+    );
 }
 
 #[test]

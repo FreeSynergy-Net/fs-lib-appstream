@@ -1,6 +1,6 @@
 [package]
 name = "fs-lib-appstream"
-description = "FreeSynergy: typed, lossless view of AppStream XML (collection and single metainfo) behind the port `Metainfo`"
+description = "FreeSynergy: AppStream XML read into typed data (collection and single metainfo) behind the port `Metainfo`"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

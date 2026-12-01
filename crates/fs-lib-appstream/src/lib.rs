@@ -12,7 +12,7 @@
 //! of the root, `<icon>`, `<image>` and `<artifact>` are kept, including our `fs-*` ones.
 //! NOT delivered, skipped without a trace: every other element (for example `developer_name`, `keywords`, `categories`,
 //! `launchable`, `bundle`, `content_rating`, `metadata`, other children of `<provides>`) and the attributes of `<release>`
-//! (besides `version`, `type`, and `date` or else `timestamp`), `<url>`, `<checksum>`, `<size>` (besides `type`),
+//! (besides `version`, `type`, and `date` or else `timestamp`), `<url>` (only `type` is delivered), `<checksum>` (only `type` is delivered), `<size>` (only `type` is delivered),
 //! `<screenshot>` (besides `type="default"`) and of the entries of the relations (besides `version` and `compare`). The
 //! result is therefore NOT a lossless copy of the file.
 //! What cannot be read is reported, not hidden: a component without `<id>` is listed in `Collection::errors`; a release
