@@ -48,7 +48,7 @@ pub struct Artifact {
     pub sizes: Vec<Size>,
     /// `fs-format`: the delivery format (`rpm`, `deb`, `exe`, ...).
     pub fs_format: Option<String>,
-    /// `fs-signature`: address of the detached signature.
+    /// `fs-signature`: address of the detached signature (only read, never verified here).
     pub fs_signature: Option<String>,
     /// Attributes not named above, as written.
     pub other_attributes: Vec<(String, String)>,
@@ -77,7 +77,7 @@ impl Default for Artifact {
     }
 }
 
-/// `<checksum type="sha256">...</checksum>`.
+/// `<checksum type="sha256">...</checksum>`. Only read, never verified here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Checksum {

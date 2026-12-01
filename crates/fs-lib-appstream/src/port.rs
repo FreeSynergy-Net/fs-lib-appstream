@@ -7,8 +7,10 @@ use crate::{Collection, Component, ReadError};
 ///
 /// Exchanging the reader for the crate `appstream` later is only an exchange of the adapter; consumers keep this trait.
 ///
-/// A reader keeps no state. It never drops something silently: an unknown value stays text in the view, a component that
-/// cannot be read becomes an entry of `Collection::errors`, the rest of the file is still returned.
+/// A reader keeps no state and returns only what the crate documents as read (see the crate docs: other elements and some
+/// attributes are not delivered). A component that cannot be read at all becomes an entry of `Collection::errors`, the rest
+/// of the file is still returned; smaller problems are named in `Component::warnings`. A reader only reads: it verifies no
+/// checksum or signature and sets no size limit.
 pub trait Metainfo {
     /// Reads a collection (`<components>` with many `<component>`).
     ///

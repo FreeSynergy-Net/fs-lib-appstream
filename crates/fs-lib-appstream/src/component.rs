@@ -1,7 +1,7 @@
 //! Pattern: Value Object – the format view of a collection and its components; plain data, no reading logic.
 //!
 //! Every struct that can grow is `#[non_exhaustive]` with a constructor, so a new field is not a breaking change.
-//! Attributes this crate does not name are kept in `other_attributes`, so nothing a file says is lost.
+//! Attributes this crate does not name are kept in `other_attributes` on the root, icons, images and artifacts only; see the crate docs for what is not delivered.
 
 use crate::{Custom, Relation, Release, Translated, error::ComponentError};
 
@@ -166,7 +166,7 @@ pub struct Icon {
     pub width: Option<u32>,
     /// `height`.
     pub height: Option<u32>,
-    /// `fs-sha256`: the hash of the file; an icon without one is never used by our consumers.
+    /// `fs-sha256`: the hash of the file (only read, never verified here); an icon without one is never used by our consumers.
     pub fs_sha256: Option<String>,
     /// Attributes not named above, as written.
     pub other_attributes: Vec<(String, String)>,
@@ -219,7 +219,7 @@ pub struct Image {
     pub width: Option<u32>,
     /// `height`.
     pub height: Option<u32>,
-    /// `fs-sha256`: the hash of the picture file.
+    /// `fs-sha256`: the hash of the picture file (only read, never verified here).
     pub fs_sha256: Option<String>,
     /// `fs-license`: the licence of the picture.
     pub fs_license: Option<String>,
