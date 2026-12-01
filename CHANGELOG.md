@@ -2,7 +2,7 @@
 
 Version = tag (number scheme 0.N.x: appending = x, a break = N). No tag is set by the work branch.
 
-## 0.1.0 (unveröffentlicht / unreleased)
+## 0.1.0
 
 ### English
 
