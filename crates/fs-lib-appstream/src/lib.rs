@@ -11,13 +11,12 @@ mod component;
 mod error;
 mod port;
 mod relation;
+mod release;
 mod text;
 
-pub use component::{
-    Artifact, Checksum, Collection, Component, ComponentKind, Icon, Image, Release, Screenshot,
-    Size, Url,
-};
+pub use component::{Collection, Component, ComponentKind, Icon, Image, Screenshot, Url};
 pub use error::{ComponentError, ReadError};
 pub use port::Metainfo;
 pub use relation::{Compare, Relation, RelationItem, RelationKind};
+pub use release::{Artifact, Checksum, Release, Size};
 pub use text::{Custom, Translated};

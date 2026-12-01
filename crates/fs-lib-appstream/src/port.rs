@@ -1,4 +1,4 @@
-//! The port of this crate.
+//! Pattern: Adapter (port) – the one trait of this crate, the way in for every consumer.
 
 use crate::{Collection, Component, ReadError};
 
