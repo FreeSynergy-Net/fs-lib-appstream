@@ -9,3 +9,6 @@ Open items for this repo (a library). Done = tick the line in the same commit th
 - [ ] 21.12. Check again when appstream 0.3 is on crates.io: does the reader behind the port read metainfo through the crate · proposed repo: fs-lib-appstream (not in the repo list)
 - [ ] 21.12. Library fs-lib-appstream review items (see review REVIEW-lib-appstream-p1p2.md) · Mutants survive for location, supports, timestamp, release description, image kind and width; keep date and timestamp separate; keep unknown kind elements or decide not to
 - [ ] 21.12. Library fs-lib-appstream: flat_text without roxmltree binding, and reader() factory instead of adapter name
+- [ ] 21.12. Upstream proposal for the appstream crate (service type, custom, requires) · a draft exists; to be sent as a copy block from a personal profile, never through gh or a bot
+- [ ] 21.12. Comparison tests against the appstreamcli reference tool · cover edge cases; the reference is used only in tests, with no C dependency in the crate
+- [ ] 21.12. Publish fs-lib-appstream on crates.io · check README and crate metadata first
