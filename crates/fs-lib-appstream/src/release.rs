@@ -1,6 +1,6 @@
 //! Pattern: Value Object – releases and their artifacts (file, platform, checksums, sizes, our `fs-*` attributes).
 
-use crate::Translated;
+use crate::{Foreign, Translated};
 
 /// `<release>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +16,10 @@ pub struct Release {
     pub description: Translated,
     /// `<artifacts>` of this release.
     pub artifacts: Vec<Artifact>,
+    /// Attributes not named above (for example `urgency`), as written.
+    pub other_attributes: Vec<(String, String)>,
+    /// Child elements this crate has no name for (`<url>`, `<issues>`, ...), kept whole.
+    pub foreign: Vec<Foreign>,
 }
 
 impl Release {
@@ -28,6 +32,8 @@ impl Release {
             date: None,
             description: Translated::new(),
             artifacts: Vec::new(),
+            other_attributes: Vec::new(),
+            foreign: Vec::new(),
         }
     }
 }

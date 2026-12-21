@@ -3,6 +3,8 @@
 //! Every struct that can grow is `#[non_exhaustive]` with a constructor, so a new field is not a breaking change.
 //! Attributes this crate does not name are kept in `other_attributes` on the root, icons, images and artifacts only; see the crate docs for what is not delivered.
 
+use crate::extra::{Bundle, Developer, Keyword, Launchable, Provided};
+use crate::extra_content::{ContentRating, Described, Foreign, Language};
 use crate::{Custom, Relation, Release, Translated, error::ComponentError};
 
 /// A collection (`<components>`): the root attributes, the components that could be read and the ones that could not.
@@ -107,6 +109,34 @@ pub struct Component {
     /// What the reader had to skip or could not read in this component (a `<value>` without `key`, a number that is not a number);
     /// the component itself is still returned.
     pub warnings: Vec<String>,
+    /// `<developer>` (or the older `<developer_name>`).
+    pub developer: Option<Developer>,
+    /// `<metadata_license>`.
+    pub metadata_license: Option<String>,
+    /// `<categories><category>` values.
+    pub categories: Vec<String>,
+    /// `<keywords><keyword>` values with their language.
+    pub keywords: Vec<Keyword>,
+    /// `<launchable>` entries.
+    pub launchables: Vec<Launchable>,
+    /// `<bundle>` entries.
+    pub bundles: Vec<Bundle>,
+    /// Every child of `<provides>`, of every kind (`media_types` keeps the media types alone, as before).
+    pub provides: Vec<Provided>,
+    /// `<content_rating>` entries.
+    pub content_ratings: Vec<ContentRating>,
+    /// `<languages><lang>` entries.
+    pub languages: Vec<Language>,
+    /// `<pkgname>` values (the distribution packages of this component).
+    pub pkgnames: Vec<String>,
+    /// `<source_pkgname>`.
+    pub source_pkgname: Option<String>,
+    /// The `<description>` as paragraphs and lists, per language (the markup form stays in `description`).
+    pub description_blocks: Described,
+    /// `<metadata><value key>` pairs (not `<custom>`).
+    pub metadata: Custom,
+    /// Child elements this crate has no name for (`<branding>`, `<kudos>`, `<mimetypes>`, ...), kept whole.
+    pub foreign: Vec<Foreign>,
 }
 
 impl Component {
@@ -129,6 +159,20 @@ impl Component {
             relations: Vec::new(),
             custom: Custom::new(),
             warnings: Vec::new(),
+            developer: None,
+            metadata_license: None,
+            categories: Vec::new(),
+            keywords: Vec::new(),
+            launchables: Vec::new(),
+            bundles: Vec::new(),
+            provides: Vec::new(),
+            content_ratings: Vec::new(),
+            languages: Vec::new(),
+            pkgnames: Vec::new(),
+            source_pkgname: None,
+            description_blocks: Described::new(),
+            metadata: Custom::new(),
+            foreign: Vec::new(),
         }
     }
 }
@@ -166,6 +210,8 @@ pub struct Icon {
     pub width: Option<u32>,
     /// `height`.
     pub height: Option<u32>,
+    /// `scale` (for screens with a pixel ratio above 1); `None` when absent.
+    pub scale: Option<u32>,
     /// `fs-sha256`: the hash of the file (only read, never verified here); an icon without one is never used by our consumers.
     pub fs_sha256: Option<String>,
     /// Attributes not named above, as written.
@@ -181,6 +227,7 @@ impl Icon {
             value: value.into(),
             width: None,
             height: None,
+            scale: None,
             fs_sha256: None,
             other_attributes: Vec::new(),
         }
@@ -197,6 +244,10 @@ pub struct Screenshot {
     pub images: Vec<Image>,
     /// `<caption>`.
     pub caption: Translated,
+    /// Attributes of `<screenshot>` besides `type` (for example `environment`), as written.
+    pub other_attributes: Vec<(String, String)>,
+    /// Children besides `<image>` and `<caption>` (`<video>`, ...), kept whole.
+    pub foreign: Vec<Foreign>,
 }
 
 impl Screenshot {

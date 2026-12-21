@@ -4,61 +4,89 @@
 
 use std::str::FromStr;
 
-use roxmltree::{Document, Node};
+use roxmltree::{Document, Node, ParsingOptions};
 
 use crate::{
     Collection, Compare, Component, ComponentError, ComponentKind, Custom, Metainfo, ReadError,
-    Relation, RelationItem, RelationKind, Translated, Url, reader_release as parts, text::squeeze,
+    ReadLimits, Relation, RelationItem, RelationKind, Translated, Url, reader_extra as extra,
+    reader_release as parts, text::squeeze,
 };
 
 pub(crate) const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 
-/// Reads `AppStream` XML with `roxmltree`. Keeps no state.
+/// Reads `AppStream` XML with `roxmltree`. Keeps no state and sets no limit ([`ReadLimits::default`]); for data from outside use
+/// [`crate::LimitedMetainfo`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RoxmltreeMetainfo;
 
 impl Metainfo for RoxmltreeMetainfo {
     fn read_collection(&self, xml: &str) -> Result<Collection, ReadError> {
-        let doc = Document::parse(xml).map_err(|e| ReadError::new(e.to_string()))?;
-        let root = doc.root_element();
-        if root.tag_name().name() != "components" {
-            return Err(ReadError::new("root element is not <components>"));
-        }
-        let mut out = Collection::new();
-        for a in root.attributes() {
-            let (name, value) = (a.name(), a.value());
-            match name {
-                "version" => out.version = Some(value.to_owned()),
-                "origin" => out.origin = Some(value.to_owned()),
-                // A number that cannot be read is kept as written, never turned into "absent".
-                "fs-serial" if value.parse::<u64>().is_ok() => out.fs_serial = value.parse().ok(),
-                "fs-expires" if value.parse::<u64>().is_ok() => out.fs_expires = value.parse().ok(),
-                _ => out
-                    .other_attributes
-                    .push((name.to_owned(), value.to_owned())),
-            }
-        }
-        for (index, c) in root
-            .children()
-            .filter(|n| n.has_tag_name("component"))
-            .enumerate()
-        {
-            match component(c) {
-                Ok(done) => out.components.push(done),
-                Err(why) => out.errors.push(ComponentError::new(index, id_of(c), why)),
-            }
-        }
-        Ok(out)
+        read_collection(xml, &ReadLimits::default())
     }
 
     fn read_component(&self, xml: &str) -> Result<Component, ReadError> {
-        let doc = Document::parse(xml).map_err(|e| ReadError::new(e.to_string()))?;
-        let root = doc.root_element();
-        if root.tag_name().name() != "component" {
-            return Err(ReadError::new("root element is not <component>"));
-        }
-        component(root).map_err(ReadError::new)
+        read_component(xml, &ReadLimits::default())
     }
+}
+
+/// Parses with the limits: too many bytes are refused before parsing; too many nodes stop the parser; a DOCTYPE is refused.
+fn parse<'a>(xml: &'a str, limits: &ReadLimits) -> Result<Document<'a>, ReadError> {
+    if let Some(max) = limits.max_bytes
+        && xml.len() > max
+    {
+        return Err(ReadError::new(format!(
+            "the text has {} bytes, more than the limit of {max}",
+            xml.len()
+        )));
+    }
+    let options = ParsingOptions {
+        allow_dtd: false,
+        nodes_limit: limits.max_nodes.unwrap_or(u32::MAX),
+        ..ParsingOptions::default()
+    };
+    Document::parse_with_options(xml, options).map_err(|e| ReadError::new(e.to_string()))
+}
+
+pub(crate) fn read_collection(xml: &str, limits: &ReadLimits) -> Result<Collection, ReadError> {
+    let doc = parse(xml, limits)?;
+    let root = doc.root_element();
+    if root.tag_name().name() != "components" {
+        return Err(ReadError::new("root element is not <components>"));
+    }
+    let mut out = Collection::new();
+    for a in root.attributes() {
+        let (name, value) = (a.name(), a.value());
+        match name {
+            "version" => out.version = Some(value.to_owned()),
+            "origin" => out.origin = Some(value.to_owned()),
+            // A number that cannot be read is kept as written, never turned into "absent".
+            "fs-serial" if value.parse::<u64>().is_ok() => out.fs_serial = value.parse().ok(),
+            "fs-expires" if value.parse::<u64>().is_ok() => out.fs_expires = value.parse().ok(),
+            _ => out
+                .other_attributes
+                .push((name.to_owned(), value.to_owned())),
+        }
+    }
+    for (index, c) in root
+        .children()
+        .filter(|n| n.has_tag_name("component"))
+        .enumerate()
+    {
+        match component(c, limits) {
+            Ok(done) => out.components.push(done),
+            Err(why) => out.errors.push(ComponentError::new(index, id_of(c), why)),
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn read_component(xml: &str, limits: &ReadLimits) -> Result<Component, ReadError> {
+    let doc = parse(xml, limits)?;
+    let root = doc.root_element();
+    if root.tag_name().name() != "component" {
+        return Err(ReadError::new("root element is not <component>"));
+    }
+    component(root, limits).map_err(ReadError::new)
 }
 
 /// `<id>` of a component, trimmed; `None` when missing or empty.
@@ -133,7 +161,7 @@ pub(crate) fn others(n: Node, known: &[&str]) -> Vec<(String, String)> {
         .collect()
 }
 
-fn component(c: Node) -> Result<Component, String> {
+fn component(c: Node, limits: &ReadLimits) -> Result<Component, String> {
     let id = id_of(c).ok_or("component has no <id>")?;
     let kind = c
         .attribute("type")
@@ -152,8 +180,8 @@ fn component(c: Node) -> Result<Component, String> {
         })
         .collect();
     out.icons = parts::icons(c, &mut out.warnings);
-    out.screenshots = parts::screenshots(c, &mut out.warnings);
-    out.releases = parts::releases(c, &mut out.warnings);
+    out.screenshots = parts::screenshots(c, limits.max_foreign_depth, &mut out.warnings);
+    out.releases = parts::releases(c, limits.max_foreign_depth, &mut out.warnings);
     out.media_types = kids(c, "provides")
         .flat_map(|p| kids(p, "mediatype"))
         .filter_map(|n| n.text())
@@ -165,20 +193,43 @@ fn component(c: Node) -> Result<Component, String> {
         .collect();
     out.relations = relations(c);
     out.custom = custom(c, &mut out.warnings);
+    out.developer = extra::developer(c);
+    out.metadata_license = child_text(c, "metadata_license");
+    out.categories = extra::categories(c);
+    out.keywords = extra::keywords(c);
+    out.launchables = extra::launchables(c);
+    out.bundles = extra::bundles(c);
+    out.provides = extra::provides(c);
+    out.content_ratings = extra::content_ratings(c);
+    out.languages = extra::languages(c, &mut out.warnings);
+    out.pkgnames = extra::names(c, "pkgname");
+    out.source_pkgname = child_text(c, "source_pkgname").filter(|t| !t.is_empty());
+    out.description_blocks = extra::described(c);
+    out.metadata = metadata(c, &mut out.warnings);
+    out.foreign = extra::foreign(c, limits.max_foreign_depth, &mut out.warnings);
     Ok(out)
 }
 
 /// `<custom><value key="...">`: every pair in file order, a key may repeat. A `<value>` without `key` is skipped and named in `warnings`.
 fn custom(c: Node, warnings: &mut Vec<String>) -> Custom {
+    pairs(c, "custom", warnings)
+}
+
+/// `<metadata><value key="...">`, read like `<custom>`.
+fn metadata(c: Node, warnings: &mut Vec<String>) -> Custom {
+    pairs(c, "metadata", warnings)
+}
+
+fn pairs(c: Node, block: &str, warnings: &mut Vec<String>) -> Custom {
     let mut out = Custom::new();
-    for v in kids(c, "custom").flat_map(|cu| kids(cu, "value")) {
+    for v in kids(c, block).flat_map(|cu| kids(cu, "value")) {
         match v.attribute("key") {
             Some(key) => out.values.push((
                 key.to_owned(),
                 v.text().unwrap_or_default().trim().to_owned(),
             )),
             None => warnings.push(format!(
-                "a <value> in <custom> has no key (skipped): `{}`",
+                "a <value> in <{block}> has no key (skipped): `{}`",
                 v.text().unwrap_or_default().trim()
             )),
         }

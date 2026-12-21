@@ -6,7 +6,7 @@ use roxmltree::Node;
 use crate::reader::{kids, number, others, translated};
 use crate::{Artifact, Checksum, Icon, Image, Release, Screenshot, Size};
 
-pub(crate) fn releases(c: Node, warnings: &mut Vec<String>) -> Vec<Release> {
+pub(crate) fn releases(c: Node, max_depth: u32, warnings: &mut Vec<String>) -> Vec<Release> {
     let mut all = Vec::new();
     for (index, r) in kids(c, "releases")
         .flat_map(|rs| kids(rs, "release"))
@@ -22,6 +22,8 @@ pub(crate) fn releases(c: Node, warnings: &mut Vec<String>) -> Vec<Release> {
             .or_else(|| r.attribute("timestamp"))
             .map(str::to_owned);
         out.description = translated(r, "description", true);
+        out.other_attributes = others(r, &["version", "type", "date", "timestamp"]);
+        out.foreign = foreign_children(r, &["description", "artifacts"], max_depth, warnings);
         out.artifacts = kids(r, "artifacts")
             .flat_map(|a| kids(a, "artifact"))
             .map(|a| artifact(a, warnings))
@@ -70,7 +72,8 @@ pub(crate) fn icons(c: Node, warnings: &mut Vec<String>) -> Vec<Icon> {
                 n.attribute("type").unwrap_or_default(),
                 n.text().unwrap_or_default().trim(),
             );
-            i.other_attributes = others(n, &["type", "width", "height", "fs-sha256"]);
+            i.other_attributes = others(n, &["type", "width", "height", "scale", "fs-sha256"]);
+            i.scale = number(n, "scale", &mut i.other_attributes, warnings);
             i.width = number(n, "width", &mut i.other_attributes, warnings);
             i.height = number(n, "height", &mut i.other_attributes, warnings);
             i.fs_sha256 = n.attribute("fs-sha256").map(str::to_owned);
@@ -79,13 +82,15 @@ pub(crate) fn icons(c: Node, warnings: &mut Vec<String>) -> Vec<Icon> {
         .collect()
 }
 
-pub(crate) fn screenshots(c: Node, warnings: &mut Vec<String>) -> Vec<Screenshot> {
+pub(crate) fn screenshots(c: Node, max_depth: u32, warnings: &mut Vec<String>) -> Vec<Screenshot> {
     kids(c, "screenshots")
         .flat_map(|ss| kids(ss, "screenshot"))
         .map(|s| {
             let mut out = Screenshot::new();
             out.default = s.attribute("type") == Some("default");
             out.caption = translated(s, "caption", false);
+            out.other_attributes = others(s, &["type"]);
+            out.foreign = foreign_children(s, &["image", "caption"], max_depth, warnings);
             for n in kids(s, "image") {
                 let mut i = Image::new(n.text().unwrap_or_default().trim());
                 i.kind = n.attribute("type").map(str::to_owned);
@@ -110,4 +115,14 @@ pub(crate) fn screenshots(c: Node, warnings: &mut Vec<String>) -> Vec<Screenshot
             out
         })
         .collect()
+}
+
+/// The child elements of `n` whose name is not in `known`, kept whole.
+fn foreign_children(
+    n: Node,
+    known: &[&str],
+    max_depth: u32,
+    warnings: &mut Vec<String>,
+) -> Vec<crate::Foreign> {
+    crate::reader_extra::foreign_except(n, known, max_depth, warnings)
 }

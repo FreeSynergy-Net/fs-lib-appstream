@@ -5,31 +5,40 @@
 //! level; the mapping to package offers (kind, format, version, "fits this machine") stays with the package module.
 //!
 //! # What is read, and what is not
-//! The reader returns exactly this, and nothing else: the root attributes of `<components>` (all kept; `fs-serial` and
-//! `fs-expires` as numbers); per `<component>` the `type`, `<id>`, `<name>`, `<summary>`, `<description>` (markup kept),
-//! `<project_license>`, `<url>`, `<icon>`, `<screenshots>`, `<releases>` with `<artifacts>`, `<provides><mediatype>`,
-//! `<extends>`, `<requires>`/`<recommends>`/`<supports>` and every `<custom><value key>` (several per key). All attributes
-//! of the root, `<icon>`, `<image>` and `<artifact>` are kept, including our `fs-*` ones.
-//! NOT delivered, skipped without a trace: every other element (for example `developer_name`, `keywords`, `categories`,
-//! `launchable`, `bundle`, `content_rating`, `metadata`, other children of `<provides>`) and the attributes of `<release>`
-//! (besides `version`, `type`, and `date` or else `timestamp`), `<url>` (only `type` is delivered), `<checksum>` (only `type` is delivered), `<size>` (only `type` is delivered),
-//! `<screenshot>` (besides `type="default"`) and of the entries of the relations (besides `version` and `compare`). The
-//! result is therefore NOT a lossless copy of the file.
+//! The reader returns the typed view of what the file says, and keeps what it has no name for:
+//! the root attributes of `<components>` (all kept; `fs-serial` and `fs-expires` as numbers); per `<component>` the `type`, `<id>`,
+//! `<name>`, `<summary>`, `<description>` (markup kept, and as paragraphs and lists in `description_blocks`), `<project_license>`,
+//! `<metadata_license>`, `<developer>` or the older `<developer_name>`, `<url>`, `<icon>` of every type (with `width`, `height`,
+//! `scale`), `<screenshots>` (images of every type, captions, the other attributes and the other children), `<releases>` with
+//! `<artifacts>` (and the other attributes and children of a release), every child of `<provides>`, `<extends>`,
+//! `<requires>`/`<recommends>`/`<supports>`, `<categories>`, `<keywords>`, `<launchable>`, `<bundle>`, `<content_rating>`,
+//! `<languages>`, `<pkgname>`, `<source_pkgname>`, `<metadata>` values and every `<custom><value key>` (several per key).
+//! Every other child element of a component (`<branding>`, `<kudos>`, `<mimetypes>`, `<agreement>`, ...) is kept whole in
+//! `Component::foreign` (name, attributes, text, children down to `ReadLimits::max_foreign_depth`); a child below that depth is
+//! not kept and is named in `warnings`. All attributes of the root, `<icon>`, `<image>`, `<bundle>` and `<artifact>` are kept,
+//! including our `fs-*` ones.
+//! NOT delivered: the attributes of `<url>` and `<checksum>` and `<size>` (only `type` is delivered), the attributes of `<screenshot>`
+//! are kept in `other_attributes`, those of relation entries (besides `version` and `compare`), comments and processing
+//! instructions, and the inner structure of `<description>` beyond paragraphs and lists (flattened to text).
 //! What cannot be read is reported, not hidden: a component without `<id>` is listed in `Collection::errors`; a release
 //! without `version`, a number that is not a number and a `<value>` without `key` are named in `Component::warnings`.
 //!
 //! # What is not checked
-//! Checksums (`<checksum>`, `fs-sha256`) and signatures (`fs-signature`) are only READ as text, never verified. There is
-//! no size limit: the caller limits what it hands in. A file with a DOCTYPE is refused (`roxmltree` default; protects against
-//! entity attacks).
+//! Checksums (`<checksum>`, `fs-sha256`) and signatures (`fs-signature`) are only READ as text, never verified. [`RoxmltreeMetainfo`] sets no size limit: the caller limits what it hands in. [`LimitedMetainfo`] with [`ReadLimits`]
+//! (for example [`ReadLimits::untrusted`]) refuses text over the byte limit and stops at the node limit. A file with a DOCTYPE is
+//! always refused (protects against entity attacks).
 //!
 //! The reader `RoxmltreeMetainfo` (roxmltree) is the first adapter of the port.
 #![deny(missing_docs)]
 
 mod component;
 mod error;
+mod extra;
+mod extra_content;
+mod limits;
 mod port;
 mod reader;
+mod reader_extra;
 mod reader_release;
 mod relation;
 mod release;
@@ -37,6 +46,13 @@ mod text;
 
 pub use component::{Collection, Component, ComponentKind, Icon, Image, Screenshot, Url};
 pub use error::{ComponentError, ReadError};
+pub use extra::{
+    Bundle, BundleKind, Developer, Keyword, Launchable, LaunchableKind, Provided, ProvidedKind,
+};
+pub use extra_content::{
+    ContentLevel, ContentRating, Described, DescriptionBlock, Foreign, Language,
+};
+pub use limits::{LimitedMetainfo, ReadLimits};
 pub use port::Metainfo;
 pub use reader::RoxmltreeMetainfo;
 pub use relation::{Compare, Relation, RelationItem, RelationKind};

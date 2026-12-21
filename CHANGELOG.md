@@ -2,6 +2,15 @@
 
 Version = tag (number scheme 0.N.x: appending = x, a break = N). No tag is set by the work branch.
 
+## 0.1.1
+
+### English
+
+- Added (additive, nothing removed): the reader now delivers what AppStream carries beyond the first subset: `Component::developer` (also from the older `<developer_name>`), `metadata_license`, `categories`, `keywords` (with language), `launchables`, `bundles`, `provides` of every kind (`media_types` stays), `content_ratings` (levels as words), `languages`, `pkgnames`, `source_pkgname`, `description_blocks` (paragraphs and lists per language), `metadata`; `Icon::scale`; `Screenshot` and `Release` keep their other attributes and other children. Every element without a name here is kept whole in `Component::foreign` (name, attributes, text, children), so nothing is dropped silently.
+- Added: `ReadLimits` (byte limit, node limit, depth kept inside an unknown element) and the reader `LimitedMetainfo`; `ReadLimits::untrusted()` is the named profile for foreign catalogs. `RoxmltreeMetainfo` keeps its behaviour (no limit). A DOCTYPE is refused as before.
+- Tests: two real catalog excerpts (3 components of Flathub, 3 of a Fedora installation) with a check that no element name is lost and that the counts of typed values equal the counts in the text; hostile text (entity bomb, external entity, over-size, too many nodes, deep nesting).
+- Doc: the crate docs state what is read and what is not.
+
 ## 0.1.0
 
 ### English
