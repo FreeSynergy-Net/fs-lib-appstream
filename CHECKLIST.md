@@ -22,3 +22,4 @@ Open items for this repo (a library). Done = tick the line in the same commit th
 - [ ] Owner step: send the appstream patches in order (custom, service, relations), each only after the previous one is answered or merged.
 - [ ] Revisit when appstream 0.3 is on crates.io: check whether the reader behind the port can move to that crate.
 - [ ] Build the AppStream collection XML writer in fs-lib-appstream with quick-xml and head-only reads, and prove byte-stable output.
+- [ ] 23.12. tests/appstreamcli.rs is a SIGNAL, not a gate: it runs only where `appstreamcli` is installed and says "comparison skipped" otherwise (a skip is green, so green does not prove compared); the CI check runner has the tool (AppStream 1.1.x, quotes scalars in its YAML), the local machine has 1.1.3; the YAML is read by a line matcher: pin the tool version or move to a real YAML reader if it breaks again

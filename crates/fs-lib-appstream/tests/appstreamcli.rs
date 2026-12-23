@@ -77,7 +77,8 @@ fn tool_facts(label: &str, xml: &str) -> Tool {
 
 /// Reads only what the comparison needs from the tool's DEP-11 output (top-level `ID`, `Name` default, `Releases` versions).
 fn parse_yaml(yaml: &str) -> Facts {
-    let unquote = |t: &str| t.trim().trim_matches('"').to_owned();
+    // The tool quotes scalars in some versions (`'0.9'`, `"a.desktop"`) and not in others: take both quote styles away.
+    let unquote = |t: &str| t.trim().trim_matches(['"', '\'']).to_owned();
     let (mut out, mut section): (Facts, &str) = (Vec::new(), "");
     for line in yaml.lines() {
         if let Some(id) = line.strip_prefix("ID: ") {
@@ -160,4 +161,18 @@ fn a_component_without_id_is_refused_by_both_and_the_rest_agrees() {
     assert_eq!((c.components.len(), c.errors.len()), (1, 1));
     assert_eq!(our_facts(NO_ID), our_facts(NO_ID_REMOVED));
     assert_same("no-id-removed", NO_ID_REMOVED);
+}
+
+/// The same facts read from the tool's output whether it quotes scalars (newer tool versions) or not.
+#[test]
+fn the_yaml_reader_takes_quoted_and_plain_scalars() {
+    let plain = "---\nID: a.desktop\nName:\n  C: A\nReleases:\n- version: 1.0\n- version: 0.9\n";
+    let quoted = "---\nID: \"a.desktop\"\nName:\n  C: 'A'\nReleases:\n- version: '1.0'\n- version: \"0.9\"\n";
+    let expected = vec![(
+        "a.desktop".to_owned(),
+        Some("A".to_owned()),
+        vec!["1.0".to_owned(), "0.9".to_owned()],
+    )];
+    assert_eq!(parse_yaml(plain), expected);
+    assert_eq!(parse_yaml(quoted), expected);
 }
