@@ -2,6 +2,12 @@
 
 Version = tag (number scheme 0.N.x: appending = x, a break = N). No tag is set by the work branch.
 
+## Unreleased
+
+### English
+
+- Changed (BREAKING behaviour, rides the next breaking release 0.2.0; AI-written, Claude Sonnet 5.5, c6): `Release::date` now holds ONLY the `date` attribute as written; the `timestamp` attribute (AppStream: Unix seconds) moved to the new field `Release::timestamp`, also as written. Before, a release that had only a `timestamp` showed it in `date`; now `date` is `None` for it. Nothing is parsed and nothing falls back from one to the other. Migration: a reader of `Release::date` also reads `Release::timestamp`. Review point of 0.1.0 "keep date and timestamp separate".
+
 ## 0.1.1
 
 ### English

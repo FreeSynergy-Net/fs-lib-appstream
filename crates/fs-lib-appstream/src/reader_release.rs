@@ -17,10 +17,8 @@ pub(crate) fn releases(c: Node, max_depth: u32, warnings: &mut Vec<String>) -> V
             warnings.push(format!("release number {index} has no version"));
         }
         out.kind = r.attribute("type").map(str::to_owned);
-        out.date = r
-            .attribute("date")
-            .or_else(|| r.attribute("timestamp"))
-            .map(str::to_owned);
+        out.date = r.attribute("date").map(str::to_owned);
+        out.timestamp = r.attribute("timestamp").map(str::to_owned);
         out.description = translated(r, "description", true);
         out.other_attributes = others(r, &["version", "type", "date", "timestamp"]);
         out.foreign = foreign_children(r, &["description", "artifacts"], max_depth, warnings);

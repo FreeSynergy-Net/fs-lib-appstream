@@ -10,8 +10,10 @@ pub struct Release {
     pub version: Option<String>,
     /// `type` (`stable`, `development`, ...) as written; `None` when absent.
     pub kind: Option<String>,
-    /// `date` or `timestamp` exactly as written (not parsed here: ISO with time is allowed by the specification).
+    /// The `date` attribute exactly as written (not parsed here: ISO with time is allowed by the specification); `None` when absent. Never filled from `timestamp`.
     pub date: Option<String>,
+    /// The `timestamp` attribute exactly as written (`AppStream`: Unix seconds; not parsed here); `None` when absent. Kept apart from `date`.
+    pub timestamp: Option<String>,
     /// `<description>`, markup kept.
     pub description: Translated,
     /// `<artifacts>` of this release.
@@ -30,6 +32,7 @@ impl Release {
             version,
             kind: None,
             date: None,
+            timestamp: None,
             description: Translated::new(),
             artifacts: Vec::new(),
             other_attributes: Vec::new(),
